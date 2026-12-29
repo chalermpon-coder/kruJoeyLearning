@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเก็บข้อมูลสำรวจร้านค้า (Store Survey App)</title>
+
+    <!-- Google Fonts: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Leaflet.js CSS & JS for Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        #storeMap {
+            z-index: 10;
+        }
+        .cat-btn.active {
+            background-color: #4f46e5;
+            color: #ffffff;
+            border-color: #4f46e5;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+        }
+        .cat-btn-gold {
+            background: linear-gradient(135deg, #f59e0b 0%, #eab308 50%, #d97706 100%);
+            color: #ffffff;
+            border-color: #d97706;
+        }
+        .cat-btn-gold.active {
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35), 0 6px 14px rgba(217, 119, 6, 0.35);
+            transform: scale(1.02);
+        }
+    </style>
+</head>
+<body class="text-slate-800 pb-24">
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-xs w-full text-center shadow-2xl space-y-3">
+            <div class="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p id="loadingText" class="text-sm font-medium text-slate-700">กำลังบันทึกข้อมูล...</p>
+            <p class="text-[11px] text-slate-400">กรุณารอสักครู่ อย่าเพิ่งปิดหน้านี้</p>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white px-4 py-2.5 rounded-full text-xs font-medium shadow-lg flex items-center space-x-2 max-w-[90vw]">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">ดำเนินการสำเร็จ</span>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-indigo-600 text-white sticky top-0 z-30 shadow-md">
+        <div class="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div class="flex items-center space-x-2.5">
+                <div class="w-9 h-9 bg-white/15 rounded-xl flex items-center justify-center">
+                    <i class="fa-solid fa-store text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-semibold leading-tight">ระบบสำรวจร้านค้า</h1>
+                    <p class="text-[11px] text-indigo-100">Store Survey App • ม.3/1 - 3/4</p>
+                </div>
+            </div>
+            <button onclick="openSettingsModal()" class="relative p-2.5 bg-white/10 hover:bg-white/20 rounded-xl transition flex items-center space-x-1.5" title="ตั้งค่า Google Drive & Sheet">
+                <i class="fa-brands fa-google-drive text-base"></i>
+                <span id="driveStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 border-2 border-indigo-600 absolute top-1.5 right-1.5"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-3xl mx-auto px-4 py-4 space-y-4">
+
+        <!-- ==================== PAGE 1: SURVEY FORM ==================== -->
+        <section id="tab-form" class="fade-in space-y-4">
+            <form id="surveyForm" class="space-y-4">
+
+                <!-- 1. ประเภทร้านค้า -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                    <label class="text-sm font-semibold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-tags text-indigo-600 mr-2"></i>ประเภทร้านค้า <span class="text-rose-500 ml-1">*</span>
+                    </label>
+                    <input type="hidden" id="storeCategory" value="ร้านอาหาร">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <button type="button" data-cat="ร้านอาหาร" class="cat-btn active px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-utensils"></i><span>ร้านอาหาร</span>
+                        </button>
+                        <button type="button" data-cat="ร้านขายของชำ" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-basket-shopping"></i><span>ร้านขายของชำ</span>
+                        </button>
+                        <button type="button" data-cat="อู่ซ่อมรถ" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-wrench"></i><span>อู่ซ่อมรถ</span>
+                        </button>
+                        <button type="button" data-cat="ร้านวัสดุก่อสร้าง" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-helmet-safety"></i><span>ร้านวัสดุก่อสร้าง</span>
+                        </button>
+                        <button type="button" data-cat="คาเฟ่" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-mug-hot"></i><span>คาเฟ่</span>
+                        </button>
+                        <button type="button" data-cat="ปั้มน้ำมัน" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-gas-pump"></i><span>ปั้มน้ำมัน</span>
+                        </button>
+                        <button type="button" data-cat="โรงแรม/ที่พัก" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-bed"></i><span>โรงแรม/ที่พัก</span>
+                        </button>
+                        <button type="button" data-cat="มูเตลู" class="cat-btn cat-btn-gold px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i><span>มูเตลู</span>
+                        </button>
+                        <button type="button" data-cat="อื่นๆ" class="cat-btn px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-medium flex items-center justify-center space-x-1.5 transition">
+                            <i class="fa-solid fa-ellipsis"></i><span>อื่นๆ (ระบุ)</span>
+                        </button>
+                    </div>
+                    <div id="otherCategoryWrapper" class="hidden pt-1">
+                        <input type="text" id="otherCategoryInput" placeholder="ระบุประเภทร้านค้าอื่นๆ..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+
+                <!-- 2. ชื่อร้านค้า & จุดเด่น -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                    <div>
+                        <label for="storeName" class="text-sm font-semibold text-slate-800 block mb-1.5">
+                            <i class="fa-solid fa-shop text-indigo-600 mr-2"></i>ชื่อร้านค้า <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="text" id="storeName" required placeholder="เช่น ร้านก๋วยเตี๋ยวเรือป้าศรี" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="storeHighlight" class="text-sm font-semibold text-slate-800 block mb-1.5">
+                            <i class="fa-solid fa-sparkles text-amber-500 mr-2"></i>จุดเด่นของร้าน
+                        </label>
+                        <textarea id="storeHighlight" rows="2" placeholder="เช่น น้ำซุปเข้มข้น ราคาไม่แพง เปิดเช้า-เย็น..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-indigo-500"></textarea>
+                    </div>
+                </div>
+
+                <!-- 3. พิกัด GPS -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-semibold text-slate-800">
+                            <i class="fa-solid fa-location-crosshairs text-emerald-600 mr-2"></i>พิกัด GPS
+                        </label>
+                        <button type="button" onclick="getCurrentGPS()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-medium flex items-center space-x-1.5 transition">
+                            <i class="fa-solid fa-satellite-dish"></i><span>ดึงพิกัดอัตโนมัติ</span>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <input type="text" id="gpsLat" oninput="updateMapLinkFromInput()" placeholder="ละติจูด (Lat)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-emerald-500">
+                        <input type="text" id="gpsLng" oninput="updateMapLinkFromInput()" placeholder="ลองจิจูด (Lng)" class="px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-emerald-500">
+                    </div>
+                    <a id="gpsMapLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden inline-flex items-center text-xs text-emerald-600 font-medium hover:underline">
+                        <i class="fa-solid fa-map-location-dot mr-1.5"></i>เปิดดูตำแหน่งบน Google Maps
+                    </a>
+                </div>
+
+                <!-- 4. ภาพถ่าย 2 ภาพ -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                    <label class="text-sm font-semibold text-slate-800 block">
+                        <i class="fa-solid fa-camera text-indigo-600 mr-2"></i>ภาพถ่ายประกอบ (2 ภาพ)
+                    </label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <!-- ภาพที่ 1: เซลฟี่กับร้าน -->
+                        <div class="border-2 border-dashed border-slate-200 rounded-2xl p-2.5 text-center space-y-2 relative bg-slate-50/60">
+                            <p class="text-[11px] font-medium text-slate-600">1. ภาพเซลฟี่กับร้าน</p>
+                            <div id="selfiePreviewBox" class="aspect-square rounded-xl bg-slate-100 flex items-center justify-center overflow-hidden relative">
+                                <i class="fa-solid fa-user-check text-2xl text-slate-300"></i>
+                                <img id="selfiePreview" class="hidden w-full h-full object-cover" alt="Selfie preview">
+                                <button type="button" id="removeSelfieBtn" onclick="removeImage('selfie')" class="hidden absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-500 text-white text-xs items-center justify-center shadow">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <label class="block w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 py-2 rounded-xl text-xs font-medium cursor-pointer transition">
+                                <i class="fa-solid fa-camera-rotate mr-1"></i>ถ่าย/เลือกภาพ
+                                <input type="file" id="selfieInput" accept="image/*" capture="user" class="hidden" onchange="handleImageUpload(this, 'selfie')">
+                            </label>
+                        </div>
+
+                        <!-- ภาพที่ 2: ภาพร้าน -->
+                        <div class="border-2 border-dashed border-slate-200 rounded-2xl p-2.5 text-center space-y-2 relative bg-slate-50/60">
+                            <p class="text-[11px] font-medium text-slate-600">2. ภาพหน้าร้าน</p>
+                            <div id="storePreviewBox" class="aspect-square rounded-xl bg-slate-100 flex items-center justify-center overflow-hidden relative">
+                                <i class="fa-solid fa-store text-2xl text-slate-300"></i>
+                                <img id="storePreview" class="hidden w-full h-full object-cover" alt="Store preview">
+                                <button type="button" id="removeStoreBtn" onclick="removeImage('store')" class="hidden absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-500 text-white text-xs items-center justify-center shadow">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <label class="block w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 py-2 rounded-xl text-xs font-medium cursor-pointer transition">
+                                <i class="fa-solid fa-camera mr-1"></i>ถ่าย/เลือกภาพ
+                                <input type="file" id="storeInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(this, 'store')">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. เรทติ้ง 1-5 ดาว -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 text-center space-y-2">
+                    <label class="text-sm font-semibold text-slate-800 block">เรทติ้งความประทับใจ</label>
+                    <input type="hidden" id="storeRating" value="5">
+                    <div id="starContainer" class="flex justify-center space-x-2 text-3xl text-amber-400">
+                        <button type="button" onclick="setRating(1)" class="star-btn p-1 transition hover:scale-110"><i class="fa-solid fa-star"></i></button>
+                        <button type="button" onclick="setRating(2)" class="star-btn p-1 transition hover:scale-110"><i class="fa-solid fa-star"></i></button>
+                        <button type="button" onclick="setRating(3)" class="star-btn p-1 transition hover:scale-110"><i class="fa-solid fa-star"></i></button>
+                        <button type="button" onclick="setRating(4)" class="star-btn p-1 transition hover:scale-110"><i class="fa-solid fa-star"></i></button>
+                        <button type="button" onclick="setRating(5)" class="star-btn p-1 transition hover:scale-110"><i class="fa-solid fa-star"></i></button>
+                    </div>
+                    <p id="ratingLabel" class="text-xs text-slate-500 font-medium">5 ดาว - ยอดเยี่ยมมาก</p>
+                </div>
+
+                <!-- 6. ข้อมูลผู้สำรวจ (เลือกห้องก่อน -> ชื่อจริง) -->
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label class="text-sm font-semibold text-slate-800">
+                            <i class="fa-solid fa-user-graduate text-indigo-600 mr-2"></i>ข้อมูลผู้สำรวจ <span class="text-rose-500">*</span>
+                        </label>
+                        <button type="button" onclick="fetchStudentsFromSheet(true)" class="text-[11px] text-indigo-600 hover:underline flex items-center space-x-1">
+                            <i class="fa-solid fa-arrows-rotate"></i><span>ดึงรายชื่อจาก Sheet</span>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                            <label for="surveyorRoom" class="text-[11px] text-slate-500 block mb-1">ห้องเรียน</label>
+                            <select id="surveyorRoom" onchange="populateStudentDropdown()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:border-indigo-500">
+                                <option value="3/1">ห้อง 3/1</option>
+                                <option value="3/2">ห้อง 3/2</option>
+                                <option value="3/3">ห้อง 3/3</option>
+                                <option value="3/4">ห้อง 3/4</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="surveyorNameSelect" class="text-[11px] text-slate-500 block mb-1">ชื่อจริงผู้สำรวจ</label>
+                            <select id="surveyorNameSelect" class="hidden w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white outline-none focus:border-indigo-500"></select>
+                            <input type="text" id="surveyorNameInput" placeholder="กรอกชื่อ-นามสกุลจริง" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <p id="studentLoadStatus" class="text-[11px] text-slate-400">สามารถกรอกชื่อจริงเองได้ หรือดึงรายชื่อจาก Google Sheet</p>
+                </div>
+
+                <!-- Submit Button -->
+                <div class="flex gap-2.5 pt-1">
+                    <button type="button" onclick="resetForm()" class="px-4 py-3.5 rounded-2xl border border-slate-200 bg-white text-slate-600 text-sm font-medium">
+                        ล้างค่า
+                    </button>
+                    <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-3.5 rounded-2xl text-sm font-semibold shadow-lg shadow-indigo-200 flex items-center justify-center space-x-2 transition">
+                        <i class="fa-solid fa-paper-plane"></i><span>บันทึกข้อมูลร้านค้า</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- ==================== PAGE 2: SAVED LIST ==================== -->
+        <section id="tab-list" class="hidden fade-in space-y-4">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="font-semibold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-list-check text-indigo-600 mr-2"></i>รายการที่บันทึกแล้ว
+                        <span id="listCountBadge" class="ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">0</span>
+                    </h2>
+                    <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-medium flex items-center space-x-1.5 transition">
+                        <i class="fa-solid fa-file-csv"></i><span>ส่งออก CSV</span>
+                    </button>
+                </div>
+
+                <input type="text" id="searchInput" oninput="renderList()" placeholder="ค้นหาชื่อร้าน หรือ ชื่อผู้สำรวจ..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-indigo-500">
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <select id="filterCategory" onchange="renderList()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-indigo-500">
+                        <option value="ALL">ทุกประเภทร้าน</option>
+                        <option value="ร้านอาหาร">ร้านอาหาร</option>
+                        <option value="ร้านขายของชำ">ร้านขายของชำ</option>
+                        <option value="อู่ซ่อมรถ">อู่ซ่อมรถ</option>
+                        <option value="ร้านวัสดุก่อสร้าง">ร้านวัสดุก่อสร้าง</option>
+                        <option value="คาเฟ่">คาเฟ่</option>
+                        <option value="ปั้มน้ำมัน">ปั้มน้ำมัน</option>
+                        <option value="โรงแรม/ที่พัก">โรงแรม/ที่พัก</option>
+                        <option value="มูเตลู">มูเตลู</option>
+                        <option value="อื่นๆ">อื่นๆ</option>
+                    </select>
+                    <select id="filterRoom" onchange="renderList()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-indigo-500">
+                        <option value="ALL">ทุกห้อง (3/1-3/4)</option>
+                        <option value="3/1">ห้อง 3/1</option>
+                        <option value="3/2">ห้อง 3/2</option>
+                        <option value="3/3">ห้อง 3/3</option>
+                        <option value="3/4">ห้อง 3/4</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="storeListContainer" class="space-y-3"></div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="hidden bg-white rounded-2xl p-10 text-center border border-dashed border-slate-200">
+                <div class="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-3 text-slate-400">
+                    <i class="fa-solid fa-folder-open text-2xl"></i>
+                </div>
+                <h3 class="text-base font-medium text-slate-700">ยังไม่มีข้อมูลร้านค้า</h3>
+                <p class="text-xs text-slate-400 mt-1 mb-4">เริ่มต้นบันทึกข้อมูลการสำรวจร้านค้าแรกของคุณได้เลย</p>
+                <button onclick="switchTab('form')" class="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-medium">
+                    <i class="fa-solid fa-plus mr-1.5"></i>ไปหน้าบันทึกข้อมูล
+                </button>
+            </div>
+        </section>
+
+        <!-- ==================== PAGE 3: MAP VIEW ==================== -->
+        <section id="tab-map" class="hidden fade-in space-y-4">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-map-location-dot text-emerald-600 text-lg"></i>
+                        <h2 class="font-semibold text-slate-800">แผนที่รวมพิกัดร้านค้า</h2>
+                    </div>
+                    <span id="mapPinCountBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium border border-emerald-100">
+                        0 หมุด
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <select id="mapFilterCategory" onchange="renderMap()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-indigo-500">
+                        <option value="ALL">ทุกประเภทร้าน</option>
+                        <option value="ร้านอาหาร">ร้านอาหาร</option>
+                        <option value="ร้านขายของชำ">ร้านขายของชำ</option>
+                        <option value="อู่ซ่อมรถ">อู่ซ่อมรถ</option>
+                        <option value="ร้านวัสดุก่อสร้าง">ร้านวัสดุก่อสร้าง</option>
+                        <option value="คาเฟ่">คาเฟ่</option>
+                        <option value="ปั้มน้ำมัน">ปั้มน้ำมัน</option>
+                        <option value="โรงแรม/ที่พัก">โรงแรม/ที่พัก</option>
+                        <option value="มูเตลู">มูเตลู</option>
+                        <option value="อื่นๆ">อื่นๆ</option>
+                    </select>
+                    <select id="mapFilterRoom" onchange="renderMap()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-indigo-500">
+                        <option value="ALL">ทุกห้อง (3/1-3/4)</option>
+                        <option value="3/1">ห้อง 3/1</option>
+                        <option value="3/2">ห้อง 3/2</option>
+                        <option value="3/3">ห้อง 3/3</option>
+                        <option value="3/4">ห้อง 3/4</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Interactive Map Container -->
+            <div class="bg-white rounded-2xl p-2 shadow-sm border border-slate-100 overflow-hidden">
+                <div id="storeMap" class="w-full h-[60vh] min-h-[380px] rounded-xl"></div>
+            </div>
+
+            <!-- Legend -->
+            <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100">
+                <p class="text-[11px] font-medium text-slate-500 mb-2">สัญลักษณ์สีหมุดตามประเภทร้านค้า</p>
+                <div id="mapLegend" class="flex flex-wrap gap-2 text-[11px]"></div>
+            </div>
+        </section>
+
+        <!-- ==================== PAGE 4: STUDENT STATS ==================== -->
+        <section id="tab-stats" class="hidden fade-in space-y-4">
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-3 gap-3">
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+                    <p class="text-[11px] text-slate-500">ร้านค้าทั้งหมด</p>
+                    <p id="statsTotalStores" class="text-xl font-bold text-indigo-600 mt-0.5">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+                    <p class="text-[11px] text-slate-500">นักเรียนผู้สำรวจ</p>
+                    <p id="statsTotalStudents" class="text-xl font-bold text-emerald-600 mt-0.5">0</p>
+                </div>
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+                    <p class="text-[11px] text-slate-500">เรทติ้งเฉลี่ย</p>
+                    <p id="statsAvgRating" class="text-xl font-bold text-amber-500 mt-0.5">0.0</p>
+                </div>
+            </div>
+
+            <!-- Filter by Room -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between gap-3">
+                <div class="flex items-center space-x-2">
+                    <i class="fa-solid fa-chart-pie text-indigo-600"></i>
+                    <h2 class="font-semibold text-slate-800 text-sm">สถิตินักเรียนผู้สำรวจ</h2>
+                </div>
+                <select id="statsFilterRoom" onchange="renderStats()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white outline-none focus:border-indigo-500">
+                    <option value="ALL">ทุกห้อง (3/1-3/4)</option>
+                    <option value="3/1">ห้อง 3/1</option>
+                    <option value="3/2">ห้อง 3/2</option>
+                    <option value="3/3">ห้อง 3/3</option>
+                    <option value="3/4">ห้อง 3/4</option>
+                </select>
+            </div>
+
+            <!-- Room Breakdown -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                <h3 class="text-sm font-semibold text-slate-800">จำนวนการสำรวจแยกตามห้องเรียน</h3>
+                <div id="statsRoomContainer" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Category Breakdown -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                <h3 class="text-sm font-semibold text-slate-800">จำนวนร้านค้าแยกตามประเภท</h3>
+                <div id="statsCategoryContainer" class="space-y-2.5"></div>
+            </div>
+
+            <!-- Student Leaderboard -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-slate-800">อันดับนักเรียนผู้สำรวจ (Leaderboard)</h3>
+                    <span class="text-[11px] text-slate-400">เรียงตามจำนวนร้าน</span>
+                </div>
+                <div id="statsStudentContainer" class="space-y-2"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar (Mobile-first) -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+        <div class="max-w-3xl mx-auto flex">
+            <button id="nav-form" onclick="switchTab('form')" class="flex-1 py-2.5 flex flex-col items-center justify-center text-indigo-600 transition">
+                <i class="fa-solid fa-pen-to-square text-base mb-1"></i>
+                <span class="text-[11px] font-medium">บันทึกข้อมูล</span>
+            </button>
+            <button id="nav-list" onclick="switchTab('list')" class="flex-1 py-2.5 flex flex-col items-center justify-center text-slate-400 transition relative">
+                <i class="fa-solid fa-list-check text-base mb-1"></i>
+                <span class="text-[11px] font-medium">รายการ</span>
+                <span id="navBadge" class="hidden absolute top-1.5 right-1/4 bg-rose-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none">0</span>
+            </button>
+            <button id="nav-map" onclick="switchTab('map')" class="flex-1 py-2.5 flex flex-col items-center justify-center text-slate-400 transition">
+                <i class="fa-solid fa-map-location-dot text-base mb-1"></i>
+                <span class="text-[11px] font-medium">แผนที่รวม</span>
+            </button>
+            <button id="nav-stats" onclick="switchTab('stats')" class="flex-1 py-2.5 flex flex-col items-center justify-center text-slate-400 transition">
+                <i class="fa-solid fa-chart-column text-base mb-1"></i>
+                <span class="text-[11px] font-medium">สถิติ</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Google Drive / Sheets Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-semibold text-slate-800 flex items-center">
+                    <i class="fa-brands fa-google-drive text-emerald-600 mr-2 text-lg"></i>ตั้งค่าเชื่อมต่อ Google Drive & Sheet
+                </h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="space-y-2">
+                <label for="gasUrlInput" class="text-xs font-medium text-slate-600 block">Google Apps Script Web App URL</label>
+                <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs outline-none focus:border-indigo-500">
+                <p class="text-[11px] text-slate-400">วาง URL ที่ได้จากการ Deploy เป็น Web App (Anyone) เพื่อให้นักเรียนส่งรูปและดึงรายชื่อได้โดยไม่ต้อง Login</p>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" onclick="clearGasUrl()" class="px-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-600 font-medium">ล้างค่า</button>
+                <button type="button" onclick="saveGasUrl()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-medium">บันทึกการตั้งค่า</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= CONFIG =================
+        // วาง URL เว็บแอป Google Apps Script ที่ลงท้ายด้วย /exec ที่นี่ เพื่อโหลดอัตโนมัติทุกเครื่อง
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby434jq3L-sN9Z2tVJLAI1jmTGDexZzWzyoj2RSVX8uCBi_T3CIjlfQZ_T7Eq8hXo4P/exec';
+
+        const STORAGE_KEY = 'store_survey_data_v1';
+        const GAS_URL_KEY = 'store_survey_gas_url';
+        const STUDENTS_CACHE_KEY = 'store_survey_students_cache';
+
+        window.stores = [];
+        let studentsList = [];
+        let selfieBase64 = '';
+        let storeBase64 = '';
+
+        const ratingTexts = {
+            1: '1 ดาว - ควรปรับปรุง',
+            2: '2 ดาว - พอใช้',
+            3: '3 ดาว - ปานกลาง',
+            4: '4 ดาว - ดีมาก',
+            5: '5 ดาว - ยอดเยี่ยมมาก'
+        };
+
+        // ================= INITIALIZATION =================
+        document.addEventListener('DOMContentLoaded', function() {
+            loadFromStorage();
+            setupCategoryToggle();
+            updateDriveStatusUI();
+            loadStudentsCache();
+            if (getGasUrl()) {
+                fetchStudentsFromSheet(false);
+                fetchStoresFromSheet(false);
+            }
+            document.getElementById('surveyForm').addEventListener('submit', handleFormSubmit);
+        });
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                window.stores = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(window.stores)) window.stores = [];
+            } catch (e) {
+                window.stores = [];
+            }
+            updateCounts();
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(window.stores));
+            } catch (e) {
+                showToast('พื้นที่จัดเก็บในเครื่องเต็มบางส่วน', 'error');
+            }
+            updateCounts();
+        }
+
+        function updateCounts() {
+            const count = window.stores.length;
+            const navBadge = document.getElementById('navBadge');
+            const listBadge = document.getElementById('listCountBadge');
+            if (navBadge) {
+                navBadge.textContent = count;
+                navBadge.classList.toggle('hidden', count === 0);
+            }
+            if (listBadge) listBadge.textContent = count;
+        }
+
+        // ================= NAVIGATION =================
+        function switchTab(tab) {
+            const tabs = ['form', 'list', 'map', 'stats'];
+            tabs.forEach(function(t) {
+                const sec = document.getElementById('tab-' + t);
+                const nav = document.getElementById('nav-' + t);
+                if (sec) sec.classList.toggle('hidden', t !== tab);
+                if (nav) {
+                    if (t === tab) {
+                        nav.classList.remove('text-slate-400');
+                        nav.classList.add('text-indigo-600');
+                    } else {
+                        nav.classList.remove('text-indigo-600');
+                        nav.classList.add('text-slate-400');
+                    }
+                }
+            });
+
+            if (tab === 'list') {
+                renderList();
+            } else if (tab === 'map') {
+                setTimeout(function() { renderMap(); }, 100);
+            } else if (tab === 'stats') {
+                renderStats();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // ================= CATEGORY & RATING =================
+        function setupCategoryToggle() {
+            const btns = document.querySelectorAll('.cat-btn');
+            const catInput = document.getElementById('storeCategory');
+            const otherWrap = document.getElementById('otherCategoryWrapper');
+
+            btns.forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    btns.forEach(function(b) { b.classList.remove('active'); });
+                    btn.classList.add('active');
+                    const cat = btn.getAttribute('data-cat');
+                    catInput.value = cat;
+                    if (cat === 'อื่นๆ') {
+                        otherWrap.classList.remove('hidden');
+                    } else {
+                        otherWrap.classList.add('hidden');
+                    }
+                });
+            });
+        }
+
+        function setRating(val) {
+            document.getElementById('storeRating').value = val;
+            document.getElementById('ratingLabel').textContent = ratingTexts[val] || (val + ' ดาว');
+            const stars = document.querySelectorAll('#starContainer .star-btn i');
+            stars.forEach(function(icon, idx) {
+                if (idx < val) {
+                    icon.className = 'fa-solid fa-star text-amber-400';
+                } else {
+                    icon.className = 'fa-regular fa-star text-slate-300';
+                }
+            });
+        }
+
+        function normalizeRoom(val) {
+            const s = String(val || '').trim();
+            // รองรับกรณี 'ม.3/2', 'ห้อง 3/2', '3/2' หรือข้อความที่มีรูปแบบ 3/1 - 3/4
+            const m = s.match(/3\s*\/\s*[1-4]/);
+            if (m) return m[0].replace(/\s+/g, '');
+            return s.replace(/^ม\.?\s*/i, '').replace(/^ห้อง\s*/i, '').trim();
+        }
+
+        function populateStudentDropdown() {
+            const room = normalizeRoom(document.getElementById('surveyorRoom').value);
+            const selectEl = document.getElementById('surveyorNameSelect');
+            const inputEl = document.getElementById('surveyorNameInput');
+            const statusEl = document.getElementById('studentLoadStatus');
+
+            const filtered = studentsList.filter(function(s) {
+                return normalizeRoom(s.room) === room;
+            });
+
+            if (filtered.length > 0) {
+                selectEl.innerHTML = filtered.map(function(s) {
+                    return '<option value="' + escapeHtml(s.name) + '">' + escapeHtml(s.name) + '</option>';
+                }).join('');
+                selectEl.classList.remove('hidden');
+                inputEl.classList.add('hidden');
+                if (statusEl && studentsList.length > 0) {
+                    statusEl.textContent = 'โหลดรายชื่อสำเร็จ (' + studentsList.length + ' คน • ห้อง ' + room + ' มี ' + filtered.length + ' คน)';
+                }
+            } else {
+                selectEl.classList.add('hidden');
+                inputEl.classList.remove('hidden');
+                if (statusEl && studentsList.length > 0) {
+                    const sampleRooms = Array.from(new Set(studentsList.map(function(s) { return String(s.room || '').trim(); }))).slice(0, 4).join(', ');
+                    statusEl.textContent = 'โหลดได้ ' + studentsList.length + ' คน แต่ไม่พบห้อง ' + room + ' (ตัวอย่างค่าห้องใน Sheet: ' + sampleRooms + ')';
+                }
+            }
+        }
+
+        // ================= IMAGE UPLOAD & COMPRESSION =================
+        function handleImageUpload(input, type) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxDim = 960;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressed = canvas.toDataURL('image/jpeg', 0.72);
+
+                    if (type === 'selfie') {
+                        selfieBase64 = compressed;
+                        const prev = document.getElementById('selfiePreview');
+                        prev.src = compressed;
+                        prev.classList.remove('hidden');
+                        document.getElementById('removeSelfieBtn').classList.remove('hidden');
+                        document.getElementById('removeSelfieBtn').classList.add('flex');
+                    } else {
+                        storeBase64 = compressed;
+                        const prev = document.getElementById('storePreview');
+                        prev.src = compressed;
+                        prev.classList.remove('hidden');
+                        document.getElementById('removeStoreBtn').classList.remove('hidden');
+                        document.getElementById('removeStoreBtn').classList.add('flex');
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeImage(type) {
+            if (type === 'selfie') {
+                selfieBase64 = '';
+                document.getElementById('selfieInput').value = '';
+                document.getElementById('selfiePreview').classList.add('hidden');
+                document.getElementById('removeSelfieBtn').classList.add('hidden');
+                document.getElementById('removeSelfieBtn').classList.remove('flex');
+            } else {
+                storeBase64 = '';
+                document.getElementById('storeInput').value = '';
+                document.getElementById('storePreview').classList.add('hidden');
+                document.getElementById('removeStoreBtn').classList.add('hidden');
+                document.getElementById('removeStoreBtn').classList.remove('flex');
+            }
+        }
+
+        // ================= GOOGLE DRIVE & SHEET SETTINGS =================
+        function getGasUrl() {
+            const saved = localStorage.getItem(GAS_URL_KEY);
+            if (saved && saved.trim()) return saved.trim();
+            return (DEFAULT_GAS_URL || '').trim();
+        }
+
+        function openSettingsModal() {
+            document.getElementById('gasUrlInput').value = getGasUrl();
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+
+        function saveGasUrl() {
+            const val = document.getElementById('gasUrlInput').value.trim();
+            localStorage.setItem(GAS_URL_KEY, val);
+            updateDriveStatusUI();
+            closeSettingsModal();
+            showToast('บันทึกการตั้งค่าเรียบร้อยแล้ว', 'success');
+            if (val) {
+                fetchStudentsFromSheet(true);
+                fetchStoresFromSheet(false);
+            }
+        }
+
+        function clearGasUrl() {
+            localStorage.removeItem(GAS_URL_KEY);
+            document.getElementById('gasUrlInput').value = DEFAULT_GAS_URL || '';
+            updateDriveStatusUI();
+            showToast('ล้างค่า URL แล้ว', 'info');
+        }
+
+        function updateDriveStatusUI() {
+            const dot = document.getElementById('driveStatusDot');
+            if (!dot) return;
+            if (getGasUrl()) {
+                dot.classList.remove('bg-amber-400');
+                dot.classList.add('bg-emerald-400');
+            } else {
+                dot.classList.remove('bg-emerald-400');
+                dot.classList.add('bg-amber-400');
+            }
+        }
+
+        function loadStudentsCache() {
+            try {
+                const raw = localStorage.getItem(STUDENTS_CACHE_KEY);
+                studentsList = raw ? JSON.parse(raw) : [];
+                if (studentsList.length > 0) populateStudentDropdown();
+            } catch (e) {
+                studentsList = [];
+            }
+        }
+
+        function fetchStudentsFromSheet(notify) {
+            const url = getGasUrl();
+            if (!url) {
+                if (notify) showToast('กรุณากดไอคอน Drive มุมขวาบน เพื่อวาง URL เว็บแอปก่อนครับ', 'error');
+                const statusEl = document.getElementById('studentLoadStatus');
+                if (statusEl) statusEl.textContent = 'ยังไม่ได้ตั้งค่า Google Apps Script URL (กดไอคอน Drive มุมขวาบน)';
+                return;
+            }
+            const statusEl = document.getElementById('studentLoadStatus');
+            if (statusEl) statusEl.textContent = 'กำลังดึงรายชื่อจาก Google Sheet...';
+
+            const sep = url.indexOf('?') === -1 ? '?' : '&';
+            fetch(url + sep + 'action=getStudents')
+                .then(function(res) {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(function(data) {
+                    if (data && Array.isArray(data.students)) {
+                        studentsList = data.students;
+                        localStorage.setItem(STUDENTS_CACHE_KEY, JSON.stringify(studentsList));
+                        populateStudentDropdown();
+                        if (statusEl) statusEl.textContent = 'โหลดรายชื่อสำเร็จ (' + studentsList.length + ' คน)';
+                        if (notify) showToast('ดึงรายชื่อนักเรียนสำเร็จ ' + studentsList.length + ' คน', 'success');
+                    } else {
+                        throw new Error('Invalid format');
+                    }
+                })
+                .catch(function() {
+                    if (statusEl) statusEl.textContent = 'ดึงรายชื่อไม่สำเร็จ ตรวจสอบ URL หรือการ Deploy (Anyone)';
+                    if (notify) showToast('ไม่สามารถเชื่อมต่อ Google Sheet ได้ กรุณาตรวจสอบ URL', 'error');
+                });
+        }
+
+        function fetchStoresFromSheet(notify) {
+            const url = getGasUrl();
+            if (!url) return;
+            const sep = url.indexOf('?') === -1 ? '?' : '&';
+            fetch(url + sep + 'action=getData')
+                .then(function(res) { return res.json(); })
+                .then(function(data) {
+                    if (data && Array.isArray(data.stores) && data.stores.length > 0) {
+                        window.stores = data.stores;
+                        saveToStorage();
+                        renderList();
+                        if (notify) showToast('ซิงก์ข้อมูลร้านค้าจาก Google Sheet สำเร็จ ' + data.stores.length + ' รายการ', 'success');
+                    }
+                })
+                .catch(function() {
+                    // ข้ามไปหาก Google Apps Script ยังไม่มี action=getData
+                });
+        }
+
+        // ================= SUBMIT FORM =================
+        function handleFormSubmit(e) {
+            e.preventDefault();
+
+            const category = document.getElementById('storeCategory').value;
+            const otherCat = document.getElementById('otherCategoryInput').value.trim();
+            const categoryDisplay = category === 'อื่นๆ' && otherCat ? 'อื่นๆ: ' + otherCat : category;
+            const name = document.getElementById('storeName').value.trim();
+            const highlight = document.getElementById('storeHighlight').value.trim();
+            const lat = document.getElementById('gpsLat').value.trim();
+            const lng = document.getElementById('gpsLng').value.trim();
+            const rating = parseInt(document.getElementById('storeRating').value, 10) || 5;
+            const surveyorRoom = document.getElementById('surveyorRoom').value;
+            const selectEl = document.getElementById('surveyorNameSelect');
+            const inputEl = document.getElementById('surveyorNameInput');
+            const surveyorName = !selectEl.classList.contains('hidden') ? selectEl.value.trim() : inputEl.value.trim();
+
+            if (!name || !surveyorName) {
+                showToast('กรุณากรอกชื่อร้านค้าและชื่อผู้สำรวจให้ครบ', 'error');
+                return;
+            }
+
+            const newItem = {
+                id: 'ST' + Date.now(),
+                name: name,
+                category: category,
+                categoryDisplay: categoryDisplay,
+                lat: lat,
+                lng: lng,
+                highlight: highlight,
+                rating: rating,
+                surveyorName: surveyorName,
+                surveyorRoom: surveyorRoom,
+                selfieImg: selfieBase64,
+                storeImg: storeBase64,
+                selfieUrl: '',
+                storeUrl: '',
+                createdAt: new Date().toLocaleString('th-TH')
+            };
+
+            const gasUrl = getGasUrl();
+            if (gasUrl) {
+                showLoading('กำลังอัปโหลดรูปภาพและบันทึกข้อมูลลง Google Drive...');
+                fetch(gasUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(newItem)
+                })
+                .then(function(res) { return res.json(); })
+                .then(function(data) {
+                    hideLoading();
+                    if (data && data.status === 'success') {
+                        newItem.selfieUrl = data.selfieUrl || '';
+                        newItem.storeUrl = data.storeUrl || '';
+                        window.stores.unshift(newItem);
+                        saveToStorage();
+                        resetForm();
+                        showToast('บันทึกข้อมูลและอัปโหลดรูปลง Google Drive สำเร็จ!', 'success');
+                        switchTab('list');
+                    } else {
+                        throw new Error('Upload failed');
+                    }
+                })
+                .catch(function() {
+                    hideLoading();
+                    window.stores.unshift(newItem);
+                    saveToStorage();
+                    resetForm();
+                    showToast('อัปโหลดไม่สำเร็จ จึงบันทึกไว้ในเครื่องชั่วคราวแล้ว', 'info');
+                    switchTab('list');
+                });
+            } else {
+                window.stores.unshift(newItem);
+                saveToStorage();
+                resetForm();
+                showToast('บันทึกข้อมูลลงในเครื่องเรียบร้อยแล้ว!', 'success');
+                switchTab('list');
+            }
+        }
+
+        function resetForm() {
+            document.getElementById('surveyForm').reset();
+            document.getElementById('storeCategory').value = 'ร้านอาหาร';
+            document.querySelectorAll('.cat-btn').forEach(function(b) {
+                b.classList.toggle('active', b.getAttribute('data-cat') === 'ร้านอาหาร');
+            });
+            document.getElementById('otherCategoryWrapper').classList.add('hidden');
+            document.getElementById('gpsMapLink').classList.add('hidden');
+            removeImage('selfie');
+            removeImage('store');
+            setRating(5);
+            populateStudentDropdown();
+        }
+
+        // ================= RENDER LIST & EXPORT =================
+        function renderList() {
+            const container = document.getElementById('storeListContainer');
+            const emptyState = document.getElementById('emptyState');
+            const search = (document.getElementById('searchInput').value || '').toLowerCase().trim();
+            const catFilter = document.getElementById('filterCategory').value;
+            const roomFilter = document.getElementById('filterRoom').value;
+
+            const filtered = window.stores.filter(function(item) {
+                const matchSearch = !search ||
+                    (item.name || '').toLowerCase().indexOf(search) !== -1 ||
+                    (item.surveyorName || '').toLowerCase().indexOf(search) !== -1;
+                const matchCat = catFilter === 'ALL' || item.category === catFilter;
+                const matchRoom = roomFilter === 'ALL' || item.surveyorRoom === roomFilter;
+                return matchSearch && matchCat && matchRoom;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            container.innerHTML = filtered.map(function(item) {
+                const stars = '★'.repeat(item.rating || 0) + '☆'.repeat(Math.max(0, 5 - (item.rating || 0)));
+                const mapBtn = item.lat && item.lng
+                    ? '<a href="https://www.google.com/maps?q=' + encodeURIComponent(item.lat + ',' + item.lng) + '" target="_blank" class="text-[11px] text-emerald-600 font-medium hover:underline"><i class="fa-solid fa-location-dot mr-1"></i>ดูแผนที่</a>'
+                    : '';
+                const driveBadge = (item.selfieUrl || item.storeUrl)
+                    ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100"><i class="fa-brands fa-google-drive mr-1"></i>Drive</span>'
+                    : '';
+
+                return '<div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">' +
+                    '<div class="flex items-start justify-between gap-2">' +
+                    '<div>' +
+                    '<div class="flex items-center flex-wrap gap-1.5 mb-1">' +
+                    '<span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium">' + escapeHtml(item.categoryDisplay || item.category) + '</span>' +
+                    '<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">ห้อง ' + escapeHtml(item.surveyorRoom) + '</span>' +
+                    driveBadge +
+                    '</div>' +
+                    '<h3 class="font-semibold text-slate-800 text-sm">' + escapeHtml(item.name) + '</h3>' +
+                    '<p class="text-xs text-amber-500">' + stars + '</p>' +
+                    '</div>' +
+                    '<button onclick="deleteStore(\'' + item.id + '\')" class="text-slate-300 hover:text-rose-500 p-1 transition" title="ลบรายการ">' +
+                    '<i class="fa-solid fa-trash-can text-sm"></i>' +
+                    '</button>' +
+                    '</div>' +
+                    (item.highlight ? '<p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl">' + escapeHtml(item.highlight) + '</p>' : '') +
+                    '<div class="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-100">' +
+                    '<span>ผู้สำรวจ: ' + escapeHtml(item.surveyorName) + '</span>' +
+                    mapBtn +
+                    '</div>' +
+                    '</div>';
+            }).join('');
+        }
+
+        function deleteStore(id) {
+            window.stores = window.stores.filter(function(s) { return s.id !== id; });
+            saveToStorage();
+            renderList();
+            showToast('ลบรายการเรียบร้อยแล้ว', 'info');
+        }
+
+        function exportToCSV() {
+            if (window.stores.length === 0) {
+                showToast('ไม่มีข้อมูลให้ส่งออก', 'error');
+                return;
+            }
+            const headers = ['รหัส', 'ชื่อร้านค้า', 'ประเภท', 'ละติจูด', 'ลองจิจูด', 'จุดเด่น', 'เรทติ้ง', 'ชื่อผู้สำรวจ', 'ห้อง', 'ลิงก์รูปเซลฟี่', 'ลิงก์รูปร้าน', 'เวลาบันทึก'];
+            const rows = window.stores.map(function(s) {
+                return [
+                    s.id, s.name, s.categoryDisplay || s.category, s.lat, s.lng, s.highlight,
+                    s.rating, s.surveyorName, s.surveyorRoom, s.selfieUrl || '', s.storeUrl || '', s.createdAt
+                ].map(function(v) {
+                    return '"' + String(v || '').replace(/"/g, '""') + '"';
+                }).join(',');
+            });
+            const csv = '\uFEFF' + headers.join(',') + '\n' + rows.join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'store_survey_' + new Date().toISOString().slice(0, 10) + '.csv';
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // ================= MAP VIEW (LEAFLET.JS) =================
+        let leafletMap = null;
+        let mapMarkersLayer = null;
+
+        const categoryColors = {
+            'ร้านอาหาร': '#ef4444',
+            'ร้านขายของชำ': '#3b82f6',
+            'อู่ซ่อมรถ': '#64748b',
+            'ร้านวัสดุก่อสร้าง': '#f97316',
+            'คาเฟ่': '#8b5cf6',
+            'ปั้มน้ำมัน': '#06b6d4',
+            'โรงแรม/ที่พัก': '#10b981',
+            'มูเตลู': '#f59e0b',
+            'อื่นๆ': '#ec4899'
+        };
+
+        function initMapIfNeeded() {
+            if (!leafletMap) {
+                leafletMap = L.map('storeMap').setView([15.2448, 104.8473], 12);
+                L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+                    attribution: '&copy; Google Maps',
+                    maxZoom: 20
+                }).addTo(leafletMap);
+                mapMarkersLayer = L.layerGroup().addTo(leafletMap);
+            }
+            setTimeout(function() {
+                if (leafletMap) leafletMap.invalidateSize();
+            }, 250);
+        }
+
+        function renderMap() {
+            if (typeof L === 'undefined') {
+                showToast('กำลังโหลดแผนที่ กรุณารอสักครู่แล้วกดแท็บแผนที่รวมอีกครั้ง', 'info');
+                return;
+            }
+            initMapIfNeeded();
+            mapMarkersLayer.clearLayers();
+
+            const list = Array.isArray(window.stores) ? window.stores : [];
+            const catFilter = document.getElementById('mapFilterCategory').value;
+            const roomFilter = document.getElementById('mapFilterRoom').value;
+
+            const filtered = list.filter(function(item) {
+                const lat = parseFloat(item.lat);
+                const lng = parseFloat(item.lng);
+                const hasValidGPS = !isNaN(lat) && !isNaN(lng);
+                const matchCat = catFilter === 'ALL' || item.category === catFilter;
+                const matchRoom = roomFilter === 'ALL' || item.surveyorRoom === roomFilter;
+                return hasValidGPS && matchCat && matchRoom;
+            });
+
+            document.getElementById('mapPinCountBadge').textContent = filtered.length + ' หมุด';
+
+            document.getElementById('mapLegend').innerHTML = Object.keys(categoryColors).map(function(cat) {
+                const color = categoryColors[cat];
+                return '<span class="inline-flex items-center space-x-1.5 px-2 py-1 rounded-full bg-slate-50 border border-slate-100">' +
+                    '<span class="w-2.5 h-2.5 rounded-full inline-block" style="background-color:' + color + '"></span>' +
+                    '<span class="text-slate-600">' + escapeHtml(cat) + '</span>' +
+                    '</span>';
+            }).join('');
+
+            const bounds = [];
+            filtered.forEach(function(item) {
+                const lat = parseFloat(item.lat);
+                const lng = parseFloat(item.lng);
+                const color = categoryColors[item.category] || '#6366f1';
+
+                const marker = L.circleMarker([lat, lng], {
+                    radius: 10,
+                    fillColor: color,
+                    color: '#ffffff',
+                    weight: 2.5,
+                    opacity: 1,
+                    fillOpacity: 0.92
+                });
+
+                const mapUrl = 'https://www.google.com/maps?q=' + lat + ',' + lng;
+                const ratingNum = Number(item.rating) || 0;
+                const stars = '★'.repeat(ratingNum) + '☆'.repeat(Math.max(0, 5 - ratingNum));
+                const popupHtml =
+                    '<div style="min-width:190px; font-family:Prompt,sans-serif;">' +
+                    '<div style="font-size:11px; color:' + color + '; font-weight:600; margin-bottom:2px;">' + escapeHtml(item.categoryDisplay || item.category) + '</div>' +
+                    '<div style="font-size:14px; font-weight:600; color:#1e293b; margin-bottom:4px;">' + escapeHtml(item.name) + '</div>' +
+                    '<div style="font-size:12px; color:#f59e0b; margin-bottom:4px;">' + stars + ' <span style="color:#64748b; font-size:11px;">(' + ratingNum + '/5)</span></div>' +
+                    (item.highlight ? '<div style="font-size:11px; color:#475569; margin-bottom:6px;">' + escapeHtml(item.highlight) + '</div>' : '') +
+                    '<div style="font-size:11px; color:#64748b; border-top:1px solid #e2e8f0; padding-top:4px; margin-bottom:6px;">โดย: ' + escapeHtml(item.surveyorName) + ' (ห้อง ' + escapeHtml(item.surveyorRoom) + ')</div>' +
+                    '<a href="' + mapUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block; background:#059669; color:#fff; text-decoration:none; font-size:11px; padding:4px 10px; border-radius:8px;">เปิดนำทางใน Google Maps</a>' +
+                    '</div>';
+                marker.bindPopup(popupHtml);
+                marker.addTo(mapMarkersLayer);
+                bounds.push([lat, lng]);
+            });
+
+            if (bounds.length > 0) {
+                leafletMap.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
+            } else if (filtered.length === 0) {
+                leafletMap.setView([15.2448, 104.8473], 11);
+            }
+            setTimeout(function() {
+                if (leafletMap) leafletMap.invalidateSize();
+            }, 200);
+        }
+
+        // ================= STUDENT STATISTICS =================
+        function renderStats() {
+            const list = Array.isArray(window.stores) ? window.stores : [];
+            const roomFilter = document.getElementById('statsFilterRoom').value;
+            const filtered = roomFilter === 'ALL' ? list : list.filter(function(s) { return s.surveyorRoom === roomFilter; });
+
+            const total = filtered.length;
+            const uniqueStudents = new Set(filtered.map(function(s) { return s.surveyorName + '|' + s.surveyorRoom; })).size;
+            const avgRating = total > 0
+                ? (filtered.reduce(function(sum, s) { return sum + (Number(s.rating) || 0); }, 0) / total).toFixed(1)
+                : '0.0';
+
+            document.getElementById('statsTotalStores').textContent = total;
+            document.getElementById('statsTotalStudents').textContent = uniqueStudents;
+            document.getElementById('statsAvgRating').textContent = avgRating;
+
+            const rooms = ['3/1', '3/2', '3/3', '3/4'];
+            const roomCounts = rooms.map(function(r) {
+                return { room: r, count: list.filter(function(s) { return s.surveyorRoom === r; }).length };
+            });
+            const maxRoom = Math.max.apply(null, [1].concat(roomCounts.map(function(r) { return r.count; })));
+            document.getElementById('statsRoomContainer').innerHTML = roomCounts.map(function(r) {
+                const pct = Math.round((r.count / maxRoom) * 100);
+                return '<div class="space-y-1">' +
+                    '<div class="flex justify-between text-xs"><span class="font-medium text-slate-700">ห้อง ' + r.room + '</span><span class="text-slate-500 font-medium">' + r.count + ' ร้าน</span></div>' +
+                    '<div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 rounded-full transition-all duration-300" style="width:' + pct + '%"></div></div>' +
+                    '</div>';
+            }).join('');
+
+            const catMap = {};
+            filtered.forEach(function(s) {
+                const cat = s.category || 'อื่นๆ';
+                catMap[cat] = (catMap[cat] || 0) + 1;
+            });
+            const catEntries = Object.keys(catMap).map(function(k) { return [k, catMap[k]]; }).sort(function(a, b) { return b[1] - a[1]; });
+            const maxCat = Math.max.apply(null, [1].concat(catEntries.map(function(c) { return c[1]; })));
+            const catContainer = document.getElementById('statsCategoryContainer');
+            if (catEntries.length === 0) {
+                catContainer.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">ยังไม่มีข้อมูล</p>';
+            } else {
+                catContainer.innerHTML = catEntries.map(function(entry) {
+                    const cat = entry[0];
+                    const count = entry[1];
+                    const pct = Math.round((count / maxCat) * 100);
+                    const color = categoryColors[cat] || '#6366f1';
+                    return '<div class="space-y-1">' +
+                        '<div class="flex justify-between text-xs"><span class="font-medium text-slate-700">' + escapeHtml(cat) + '</span><span class="text-slate-500 font-medium">' + count + ' ร้าน</span></div>' +
+                        '<div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full transition-all duration-300" style="width:' + pct + '%; background-color:' + color + '"></div></div>' +
+                        '</div>';
+                }).join('');
+            }
+
+            const studentMap = {};
+            filtered.forEach(function(s) {
+                const key = s.surveyorName + '||' + s.surveyorRoom;
+                if (!studentMap[key]) studentMap[key] = { name: s.surveyorName, room: s.surveyorRoom, count: 0, ratingSum: 0 };
+                studentMap[key].count += 1;
+                studentMap[key].ratingSum += Number(s.rating) || 0;
+            });
+            const studentEntries = Object.keys(studentMap).map(function(k) { return studentMap[k]; }).sort(function(a, b) {
+                return b.count - a.count || a.name.localeCompare(b.name, 'th');
+            });
+            const stuContainer = document.getElementById('statsStudentContainer');
+            if (studentEntries.length === 0) {
+                stuContainer.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">ยังไม่มีข้อมูลนักเรียนผู้สำรวจ</p>';
+            } else {
+                stuContainer.innerHTML = studentEntries.map(function(st, idx) {
+                    const badgeClass = idx === 0 ? 'bg-amber-400 text-white' : idx === 1 ? 'bg-slate-300 text-slate-800' : idx === 2 ? 'bg-amber-700/80 text-white' : 'bg-slate-100 text-slate-500';
+                    const avg = (st.ratingSum / st.count).toFixed(1);
+                    return '<div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">' +
+                        '<div class="flex items-center space-x-3 min-w-0">' +
+                        '<span class="w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ' + badgeClass + '">' + (idx + 1) + '</span>' +
+                        '<div class="min-w-0"><p class="text-sm font-medium text-slate-800 truncate">' + escapeHtml(st.name) + '</p><p class="text-[11px] text-slate-500">ห้อง ' + escapeHtml(st.room) + ' • เรทติ้งเฉลี่ย ★ ' + avg + '</p></div>' +
+                        '</div>' +
+                        '<span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold shrink-0 ml-2">' + st.count + ' ร้าน</span>' +
+                        '</div>';
+                }).join('');
+            }
+        }
+
+        // ================= HELPERS =================
+        function getCurrentGPS() {
+            if (!navigator.geolocation) {
+                showToast('เบราว์เซอร์นี้ไม่รองรับการดึงพิกัด GPS', 'error');
+                return;
+            }
+            showToast('กำลังดึงพิกัด GPS...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                function(pos) {
+                    const lat = pos.coords.latitude.toFixed(6);
+                    const lng = pos.coords.longitude.toFixed(6);
+                    document.getElementById('gpsLat').value = lat;
+                    document.getElementById('gpsLng').value = lng;
+                    updateMapLinkFromInput();
+                    showToast('ดึงพิกัด GPS สำเร็จ!', 'success');
+                },
+                function(err) {
+                    let msg = 'ไม่สามารถดึงพิกัด GPS ได้';
+                    if (err.code === 1) msg = 'กรุณาอนุญาตการเข้าถึงตำแหน่ง (Location) บนเบราว์เซอร์';
+                    showToast(msg, 'error');
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
+
+        function updateMapLinkFromInput() {
+            const lat = document.getElementById('gpsLat').value.trim();
+            const lng = document.getElementById('gpsLng').value.trim();
+            const link = document.getElementById('gpsMapLink');
+            if (!link) return;
+            if (lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng))) {
+                link.href = 'https://www.google.com/maps?q=' + encodeURIComponent(lat + ',' + lng);
+                link.classList.remove('hidden');
+            } else {
+                link.classList.add('hidden');
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showLoading(text) {
+            document.getElementById('loadingText').textContent = text || 'กำลังประมวลผล...';
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+
+        let toastTimer = null;
+        function showToast(msg, type) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+            icon.className = type === 'error'
+                ? 'fa-solid fa-circle-exclamation text-rose-400'
+                : type === 'info'
+                    ? 'fa-solid fa-circle-info text-sky-400'
+                    : 'fa-solid fa-circle-check text-emerald-400';
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(function() {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
