@@ -274,9 +274,14 @@
                         <i class="fa-solid fa-list-check text-indigo-600 mr-2"></i>รายการที่บันทึกแล้ว
                         <span id="listCountBadge" class="ml-2 text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">0</span>
                     </h2>
-                    <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-medium flex items-center space-x-1.5 transition">
-                        <i class="fa-solid fa-file-csv"></i><span>ส่งออก CSV</span>
-                    </button>
+                    <div class="flex items-center space-x-1.5">
+                        <button onclick="fetchStoresFromSheet(true)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center space-x-1 transition" title="ดึงข้อมูลล่าสุดจาก Google Sheet">
+                            <i class="fa-solid fa-arrows-rotate"></i><span>ซิงก์</span>
+                        </button>
+                        <button onclick="exportToCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-medium flex items-center space-x-1.5 transition">
+                            <i class="fa-solid fa-file-csv"></i><span>ส่งออก CSV</span>
+                        </button>
+                    </div>
                 </div>
 
                 <input type="text" id="searchInput" oninput="renderList()" placeholder="ค้นหาชื่อร้าน หรือ ชื่อผู้สำรวจ..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-indigo-500">
@@ -472,7 +477,7 @@
     <script>
         // ================= CONFIG =================
         // วาง URL เว็บแอป Google Apps Script ที่ลงท้ายด้วย /exec ที่นี่ เพื่อโหลดอัตโนมัติทุกเครื่อง
-        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycby434jq3L-sN9Z2tVJLAI1jmTGDexZzWzyoj2RSVX8uCBi_T3CIjlfQZ_T7Eq8hXo4P/exec';
+        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbw6wNKmXRYn4oI72ACgC4QNA69dtsscQR9dDRtzHjW3ohOaatMRPjVcOTxrUnpbX4s/exec';
 
         const STORAGE_KEY = 'store_survey_data_v1';
         const GAS_URL_KEY = 'store_survey_gas_url';
@@ -555,10 +560,13 @@
 
             if (tab === 'list') {
                 renderList();
+                if (getGasUrl()) fetchStoresFromSheet(false);
             } else if (tab === 'map') {
                 setTimeout(function() { renderMap(); }, 100);
+                if (getGasUrl()) fetchStoresFromSheet(false);
             } else if (tab === 'stats') {
                 renderStats();
+                if (getGasUrl()) fetchStoresFromSheet(false);
             }
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -787,20 +795,26 @@
 
         function fetchStoresFromSheet(notify) {
             const url = getGasUrl();
-            if (!url) return;
+            if (!url) {
+                if (notify) showToast('ยังไม่ได้ตั้งค่า URL เว็บแอป', 'error');
+                return;
+            }
+            if (notify) showToast('กำลังดึงข้อมูลล่าสุดจาก Google Sheet...', 'info');
             const sep = url.indexOf('?') === -1 ? '?' : '&';
             fetch(url + sep + 'action=getData')
                 .then(function(res) { return res.json(); })
                 .then(function(data) {
-                    if (data && Array.isArray(data.stores) && data.stores.length > 0) {
+                    if (data && Array.isArray(data.stores)) {
                         window.stores = data.stores;
                         saveToStorage();
                         renderList();
-                        if (notify) showToast('ซิงก์ข้อมูลร้านค้าจาก Google Sheet สำเร็จ ' + data.stores.length + ' รายการ', 'success');
+                        if (!document.getElementById('tab-map').classList.contains('hidden')) renderMap();
+                        if (!document.getElementById('tab-stats').classList.contains('hidden')) renderStats();
+                        if (notify) showToast('ซิงก์ข้อมูลร้านค้าสำเร็จ ' + data.stores.length + ' รายการ', 'success');
                     }
                 })
                 .catch(function() {
-                    // ข้ามไปหาก Google Apps Script ยังไม่มี action=getData
+                    if (notify) showToast('ยังดึงข้อมูลไม่ได้ ตรวจสอบว่า Deploy โค้ด getData แล้ว', 'error');
                 });
         }
 
